@@ -122,6 +122,44 @@ async def merge_system_messages(request: ModelRequest, handler) -> ModelResponse
     return await handler(new_req)
 
 
+_MAX_TOOL_ROUNDS = 28
+_HARD_STOP_ROUNDS = 32
+
+
+def _tool_round_count(messages) -> int:
+    n = 0
+    for msg in messages or []:
+        calls = getattr(msg, "tool_calls", None)
+        if calls:
+            n += 1
+    return n
+
+
+@wrap_model_call
+async def cap_tool_rounds(request: ModelRequest, handler) -> ModelResponse:
+    """工具轮次过多时禁止继续调工具，强制基于已有结果作答。"""
+    rounds = _tool_round_count(request.messages)
+    if rounds < _MAX_TOOL_ROUNDS:
+        return await handler(request)
+    logger.warning(f"工具轮次已达 {rounds}，强制停止工具并作答")
+    extra = (
+        "\n\n【系统指令】排程统计若仍缺文件，不要再 sleep/重试。"
+        "请立刻基于已有的 order-stats / current / CLI 输出写完整中文分析报告"
+        "（订单是否创建、planId、能否按交期完成、对现有生产的影响、不确定之处）。"
+        "禁止再调用工具，禁止输出 DSML、XML、tool_calls、invoke、parameter 等标记。"
+    )
+    sys_msg = request.system_message
+    if sys_msg is not None:
+        sys_msg = SystemMessage(content=_content_to_str(sys_msg.content) + extra)
+    else:
+        sys_msg = SystemMessage(content=extra.strip())
+    kwargs = {"system_message": sys_msg}
+    if rounds >= _HARD_STOP_ROUNDS:
+        kwargs["tool_choice"] = "none"
+        kwargs["tools"] = []
+    return await handler(request.override(**kwargs))
+
+
 # ============================================================
 # 组合中间件列表 - 供外部使用
 # ============================================================
@@ -134,4 +172,4 @@ logging_middlewares = [
 
 def get_logging_middlewares() -> List:
     """获取日志中间件 + system message 合并兼容中间件。"""
-    return [*logging_middlewares, merge_system_messages]
+    return [*logging_middlewares, cap_tool_rounds, merge_system_messages]

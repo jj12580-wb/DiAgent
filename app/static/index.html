@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DiAgent</title>
+  <link rel="icon" href="/diagent/favicon.ico" type="image/png" />
+  <link rel="shortcut icon" href="/diagent/favicon.ico" type="image/png" />
+  <script>
+    (function () {
+      var t = localStorage.getItem("diagent.theme");
+      if (t !== "dark" && t !== "light") t = "light";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f6f3;
+      --bg-2: #ffffff;
+      --bg-3: #eef0ea;
+      --line: rgba(28, 33, 24, 0.10);
+      --text: #1c2118;
+      --muted: #6b7264;
+      --accent: #1f8a4c;
+      --accent-dim: #d9efe2;
+      --user: #e7f4ec;
+      --danger: #c24b3d;
+      --warn: #a57b00;
+      --send-fg: #ffffff;
+      --menu-bg: #ffffff;
+      --overlay: rgba(20, 24, 18, 0.38);
+      --shadow: 0 10px 28px rgba(20, 24, 18, 0.12);
+      --banner-bg: #fff8e6;
+      --banner-border: #ead9a0;
+      --banner-text: #7a5b00;
+      --focus: #6aa87f;
+      --chip-run-border: #e0c56a;
+      --warn-border: #e0c56a;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #101218;
+      --bg-2: #171b24;
+      --bg-3: #1e2430;
+      --line: rgba(232, 234, 223, 0.08);
+      --text: #e8eadf;
+      --muted: #8b9280;
+      --accent: #7cdb9b;
+      --accent-dim: #2a4a36;
+      --user: #24352c;
+      --danger: #e07a6a;
+      --warn: #d4a017;
+      --send-fg: #102016;
+      --menu-bg: #12151c;
+      --overlay: rgba(8, 10, 14, 0.72);
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+      --banner-bg: rgba(212, 160, 23, 0.08);
+      --banner-border: #5a470c;
+      --banner-text: #e6c56a;
+      --focus: #3d6b4e;
+      --chip-run-border: #5a470c;
+      --warn-border: #5a470c;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.55 "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+    }
+    body { display: flex; }
+    .sidebar {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--bg-2);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+    }
+    .brand {
+      padding: 20px 18px 12px;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: 0.04em; }
+    .brand span {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .new-chat {
+      margin: 8px 14px 12px;
+      border: 1px dashed var(--line);
+      background: transparent;
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .new-chat:hover { border-color: var(--accent); color: var(--accent); }
+    .sessions { flex: 1; overflow: auto; padding: 0 10px 12px; }
+    .session {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      padding: 9px 8px 9px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      position: relative;
+    }
+    .session.active, .session:hover { background: var(--bg-3); color: var(--text); }
+    .session .pin {
+      flex-shrink: 0;
+      color: var(--accent);
+      font-size: 11px;
+      line-height: 1;
+    }
+    .session .label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1;
+    }
+    .session .more {
+      opacity: 0;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .session:hover .more, .session.menu-open .more, .session.active .more { opacity: 1; }
+    .session .more:hover { background: var(--bg); color: var(--text); }
+    .session-menu {
+      position: absolute;
+      right: 6px;
+      top: calc(100% - 2px);
+      z-index: 40;
+      min-width: 128px;
+      background: var(--menu-bg);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 4px;
+      box-shadow: var(--shadow);
+    }
+    .session-menu button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+    }
+    .session-menu button:hover { background: var(--bg-3); }
+    .session-menu button.danger { color: var(--danger); }
+    .session-menu button:disabled { color: var(--muted); cursor: default; }
+    .session .rename-input {
+      flex: 1;
+      min-width: 0;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--accent-dim);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font: inherit;
+      font-size: 13px;
+    }
+    .meta {
+      padding: 12px 16px 16px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meta select, .field input, .field select {
+      width: 100%;
+      margin-top: 6px;
+      background: var(--bg-3);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 8px;
+      font: inherit;
+    }
+    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      height: 52px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 13px;
+      color: var(--muted);
+      gap: 12px;
+    }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .ghost {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .proxy-badge, .aps-badge, .theme-toggle {
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--bg-3);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .proxy-badge, .theme-toggle { width: 34px; }
+    .theme-toggle svg { width: 16px; height: 16px; display: none; }
+    html[data-theme="light"] .theme-toggle .icon-moon { display: block; }
+    html[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+    .theme-toggle:hover { color: var(--accent); border-color: var(--accent-dim); }
+    .aps-badge {
+      min-width: 42px;
+      padding: 0 8px;
+      font: 700 11px/1 inherit;
+      letter-spacing: 0.06em;
+    }
+    .proxy-badge svg { width: 16px; height: 16px; display: block; }
+    .proxy-badge.off, .aps-badge.off { color: var(--muted); }
+    .proxy-badge.checking, .aps-badge.checking { color: var(--warn); }
+    .proxy-badge.ok, .aps-badge.ok {
+      color: var(--accent);
+      border-color: var(--accent-dim);
+    }
+    .proxy-badge.bad, .aps-badge.bad, .aps-badge.warn {
+      color: var(--danger);
+      border-color: rgba(224, 122, 106, 0.45);
+    }
+    .aps-badge.warn {
+      color: var(--warn);
+      border-color: var(--warn-border);
+    }
+    .status { display: flex; align-items: center; gap: 8px; cursor: help; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.ok { background: var(--accent); }
+    .dot.bad { background: var(--danger); }
+    .msgs { flex: 1; overflow: auto; padding: 28px 0 12px; }
+    .empty { max-width: 560px; margin: 12vh auto 0; text-align: center; color: var(--muted); }
+    .empty h2 { color: var(--text); font-weight: 600; margin: 0 0 8px; }
+    .banner {
+      max-width: 760px;
+      margin: 0 auto 18px;
+      padding: 10px 14px;
+      border: 1px solid var(--banner-border);
+      background: var(--banner-bg);
+      color: var(--banner-text);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .row { max-width: 760px; margin: 0 auto 22px; padding: 0 24px; }
+    .role {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .bubble { white-space: pre-wrap; word-break: break-word; }
+    .bubble.user {
+      background: var(--user);
+      border: 1px solid var(--line);
+      border-radius: 12px 12px 4px 12px;
+      padding: 10px 14px;
+      display: inline-block;
+      max-width: 100%;
+    }
+    .bubble.assistant p { margin: 0 0 0.7em; }
+    .bubble.assistant code {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 0.9em;
+      background: var(--bg-3);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .bubble.assistant pre {
+      background: var(--bg-3);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      overflow: auto;
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 13px;
+    }
+    .bubble.assistant pre code { background: none; padding: 0; }
+    .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+    .chip {
+      font-size: 12px;
+      border: 1px solid var(--line);
+      background: var(--bg-3);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 3px 10px;
+    }
+    .chip.run { color: var(--warn); border-color: var(--chip-run-border); }
+    .chip.ok { color: var(--accent); border-color: var(--accent-dim); }
+    .chip.err { color: var(--danger); }
+    .think {
+      font-size: 12px;
+      color: var(--muted);
+      border-left: 2px solid var(--line);
+      padding: 4px 0 8px 10px;
+      margin-bottom: 8px;
+      white-space: pre-wrap;
+    }
+    .err {
+      color: var(--danger);
+      background: rgba(224, 122, 106, 0.08);
+      border: 1px solid rgba(224, 122, 106, 0.25);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .cursor::after {
+      content: "▍";
+      animation: blink 1s step-end infinite;
+      color: var(--accent);
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    .composer-wrap { border-top: 1px solid var(--line); padding: 14px 24px 20px; }
+    .composer {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      display: flex;
+      align-items: flex-end;
+      padding: 8px 8px 8px 14px;
+      gap: 8px;
+    }
+    .composer:focus-within { border-color: var(--focus); }
+    textarea {
+      flex: 1;
+      resize: none;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      min-height: 44px;
+      max-height: 180px;
+      padding: 10px 0;
+    }
+    .send {
+      background: var(--accent);
+      color: var(--send-fg);
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font: 600 14px inherit;
+      cursor: pointer;
+      margin-bottom: 2px;
+    }
+    .send:disabled { opacity: 0.45; cursor: default; }
+    .hint { max-width: 760px; margin: 8px auto 0; font-size: 11px; color: var(--muted); }
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: var(--overlay);
+      z-index: 20;
+      justify-content: center;
+      align-items: stretch;
+      padding: 24px 16px;
+    }
+    .overlay.open { display: flex; }
+    .sheet {
+      width: min(760px, 100%);
+      margin: auto;
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      max-height: 100%;
+      overflow: auto;
+      padding: 22px 22px 18px;
+    }
+    .sheet h2 { margin: 0 0 6px; font-size: 20px; }
+    .sheet .sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+    .setting-list { display: grid; gap: 10px; }
+    .setting {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--bg);
+    }
+    .setting > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .setting > summary::-webkit-details-marker { display: none; }
+    .setting > summary::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-right: 2px solid var(--muted);
+      border-bottom: 2px solid var(--muted);
+      transform: rotate(-45deg);
+      margin-top: -2px;
+      flex-shrink: 0;
+    }
+    .setting[open] > summary::before { transform: rotate(45deg); margin-top: 0; }
+    .setting > summary .sum-title { font-weight: 650; font-size: 15px; }
+    .setting > summary .sum-meta {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+      max-width: 46%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .setting-body {
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--line);
+    }
+    .setting-body > p { margin: 12px 0; color: var(--muted); font-size: 13px; }
+    .group-label {
+      margin: 14px 0 6px;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .provider {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      margin-top: 8px;
+      background: var(--bg-2);
+    }
+    .provider > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 14px;
+    }
+    .provider > summary::-webkit-details-marker { display: none; }
+    .provider > summary::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-right: 1.8px solid var(--muted);
+      border-bottom: 1.8px solid var(--muted);
+      transform: rotate(-45deg);
+      flex-shrink: 0;
+    }
+    .provider[open] > summary::before { transform: rotate(45deg); }
+    .provider > summary .sum-meta {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .provider-body { padding: 0 12px 12px; }
+    .provider-body p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+    .ok-text { color: var(--accent); font-size: 12px; }
+    .warn-text { color: var(--warn); font-size: 12px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 12px; }
+    .linkout {
+      color: var(--accent);
+      text-decoration: none;
+      border: 1px solid var(--accent-dim);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    .linkout:hover { background: var(--accent-dim); }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .sheet-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 120px; gap: 8px; }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0 10px;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .check input { width: auto; margin: 0; }
+    @media (max-width: 720px) {
+      .sidebar { display: none; }
+      .row, .composer-wrap { padding-left: 14px; padding-right: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>DiAgent</h1>
+      <span>chat</span>
+    </div>
+    <button class="new-chat" id="newChat" type="button">＋ 新对话</button>
+    <div class="sessions" id="sessions"></div>
+    <div class="meta">
+      模型
+      <select id="model"></select>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div id="title">新对话</div>
+      <div class="top-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" title="切换到暗黑主题" aria-label="切换主题">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 3v1.5M12 19.5V21M4.9 4.9l1.1 1.1M18 18l1.1 1.1M3 12h1.5M19.5 12H21M4.9 19.1L6 18M18 6l1.1-1.1"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M16.5 13.5A7 7 0 0 1 10.2 4.4 7.2 7.2 0 1 0 19.6 13.8a7 7 0 0 1-3.1-.3z"></path>
+          </svg>
+        </button>
+        <button class="ghost" id="openSettings" type="button">设置</button>
+        <button class="aps-badge off" id="apsBadge" type="button" title="APS 未登录">APS</button>
+        <button class="proxy-badge off" id="proxyBadge" type="button" title="代理未启用">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M3 12h18M12 3c3 3.6 3 13.4 0 18M12 3c-3 3.6-3 13.4 0 18"></path>
+          </svg>
+        </button>
+        <div class="status" id="statusBox" title="这是 HTTP /health 探测，不是 WebSocket。对话用 SSE 流式接口。">
+          <span class="dot" id="dot"></span>
+          <span id="health">检测中</span>
+        </div>
+      </div>
+    </div>
+    <div class="msgs" id="msgs">
+      <div class="empty" id="empty">
+        <h2>开始对话</h2>
+        <p>对话走 HTTP SSE 流式接口，不是 WebSocket。</p>
+      </div>
+    </div>
+    <div class="composer-wrap">
+      <form class="composer" id="form">
+        <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+        <button class="send" id="send" type="submit">发送</button>
+      </form>
+    </div>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="sheet">
+      <h2>设置</h2>
+      <p class="sub" id="settingsNote">模型、APS 网站与代理可分别展开配置。</p>
+      <div class="setting-list">
+        <details class="setting" id="secModels" open>
+          <summary>
+            <span class="sum-title">模型设置</span>
+            <span class="sum-meta" id="modelsSummary">未配置</span>
+          </summary>
+          <div class="setting-body">
+            <p>每个厂商填入 API Key 后点「测试」。通过会保存密钥，侧栏模型列表即可选用。DeepSeek、豆包、千问等国内接口一般不需要代理。</p>
+            <div id="providerList"></div>
+          </div>
+        </details>
+        <details class="setting" id="secAps" open>
+          <summary>
+            <span class="sum-title">APS 设置</span>
+            <span class="sum-meta" id="apsSummary">未配置</span>
+          </summary>
+          <div class="setting-body">
+            <p>网站根地址、账号和密码写入配置文件，aps CLI 与本服务共用。未填写时默认使用当前网站根地址。</p>
+            <div id="apsStatus" class="warn-text">未配置</div>
+            <div class="field">
+              <label>网站根地址</label>
+              <input id="apsBaseUrl" type="url" placeholder="" />
+            </div>
+            <div class="field">
+              <label>账号</label>
+              <input id="apsUsername" type="text" autocomplete="username" placeholder="用户名" />
+            </div>
+            <div class="field">
+              <label>密码</label>
+              <input id="apsPassword" type="password" autocomplete="off" placeholder="网站登录密码，会自动 MD5" />
+            </div>
+            <div class="actions">
+              <button class="ghost" id="testAps" type="button">测试登录</button>
+            </div>
+          </div>
+        </details>
+        <details class="setting" id="secProxy">
+          <summary>
+            <span class="sum-title">代理设置</span>
+            <span class="sum-meta" id="proxySummary">未启用</span>
+          </summary>
+          <div class="setting-body">
+            <p>访问 Google / OpenAI 时走代理。代理跑在这台服务器上时，主机填 <code>host.docker.internal</code>，不要填 127.0.0.1。</p>
+            <div id="proxyStatus" class="warn-text">未启用</div>
+            <label class="check"><input id="proxyEnabled" type="checkbox" /> 启用代理</label>
+            <div class="field">
+              <label>协议</label>
+              <select id="proxyProtocol">
+                <option value="http">HTTP</option>
+                <option value="https">HTTPS</option>
+                <option value="socks5">SOCKS5</option>
+              </select>
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label>主机</label>
+                <input id="proxyHost" type="text" placeholder="host.docker.internal" />
+              </div>
+              <div class="field">
+                <label>端口</label>
+                <input id="proxyPort" type="number" min="1" max="65535" placeholder="7890" />
+              </div>
+            </div>
+            <div class="actions">
+              <button class="ghost" id="testProxy" type="button">测试 Google 连通</button>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="sheet-foot">
+        <span class="save-msg" id="saveMsg"></span>
+        <div class="actions" style="margin:0">
+          <button class="ghost" id="closeSettings" type="button">关闭</button>
+          <button class="send" id="saveSettings" type="button">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BASE = "/diagent";
+    const $ = (id) => document.getElementById(id);
+    function uuid() {
+      if (globalThis.crypto && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+      }
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+        const r = Math.random() * 16 | 0;
+        const v = c === "x" ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+    const state = {
+      sessionId: localStorage.getItem("diagent.session") || uuid(),
+      model: "",
+      busy: false,
+      titles: {},
+    };
+    localStorage.setItem("diagent.session", state.sessionId);
+
+    function titleFromText(text) {
+      const t = String(text || "").replace(/\s+/g, " ").trim();
+      if (!t) return "新对话";
+      return t.length <= 18 ? t : t.slice(0, 18) + "…";
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+    function stripToolMarkup(text) {
+      const s = String(text || "");
+      const marks = [
+        "<｜｜DSML", "<|DSML", "<｜DSML",
+        "<|tool_calls", "<|tool_call", "<｜tool",
+      ];
+      let cut = -1;
+      for (const m of marks) {
+        const i = s.indexOf(m);
+        if (i >= 0 && (cut < 0 || i < cut)) cut = i;
+      }
+      return cut >= 0 ? s.slice(0, cut).trimEnd() : s;
+    }
+    function renderMd(text) {
+      const escaped = escapeHtml(stripToolMarkup(text));
+      const parts = escaped.split(/```([\s\S]*?)```/);
+      return parts.map((part, i) => {
+        if (i % 2 === 1) {
+          const nl = part.indexOf("\n");
+          const code = nl >= 0 ? part.slice(nl + 1) : part;
+          return "<pre><code>" + code.trim() + "</code></pre>";
+        }
+        return part
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+          .replace(/^### (.+)$/gm, "<h3>$1</h3>")
+          .replace(/^## (.+)$/gm, "<h2>$1</h2>")
+          .replace(/^[\-\*] (.+)$/gm, "• $1")
+          .replace(/\n/g, "<br>");
+      }).join("");
+    }
+
+    function setHealth(ok, text) {
+      $("dot").className = "dot " + (ok ? "ok" : "bad");
+      $("health").textContent = text;
+    }
+
+    async function pingHealth() {
+      try {
+        const h = await fetch(BASE + "/health");
+        setHealth(h.ok, h.ok ? "HTTP 在线" : "HTTP 异常");
+      } catch {
+        setHealth(false, "无法连接");
+      }
+    }
+
+    function modelLabel(m) {
+      const name = m.display_name || m.id;
+      return m.configured ? name : name + "（未配置密钥）";
+    }
+
+    function addModelOption(parent, m) {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = modelLabel(m);
+      opt.disabled = !m.configured;
+      parent.appendChild(opt);
+    }
+
+    async function loadModels() {
+      const res = await fetch(BASE + "/v1/models");
+      const data = await res.json();
+      const sel = $("model");
+      const prev = state.model || localStorage.getItem("diagent.model") || sel.value;
+      sel.innerHTML = "";
+      const list = data.data || [];
+      const configured = list.filter((m) => m.configured);
+      const rest = list.filter((m) => !m.configured);
+      if (!list.length) {
+        const opt = document.createElement("option");
+        opt.value = data.default || "default";
+        opt.textContent = opt.value + "（未配置）";
+        sel.appendChild(opt);
+      } else if (configured.length && rest.length) {
+        const okGroup = document.createElement("optgroup");
+        okGroup.label = "已配置";
+        configured.forEach((m) => addModelOption(okGroup, m));
+        sel.appendChild(okGroup);
+        const noGroup = document.createElement("optgroup");
+        noGroup.label = "未配置密钥";
+        rest.forEach((m) => addModelOption(noGroup, m));
+        sel.appendChild(noGroup);
+      } else {
+        list.forEach((m) => addModelOption(sel, m));
+      }
+      const preferred = configured.find((m) => m.id === prev)
+        || configured.find((m) => m.id === data.default)
+        || configured[0]
+        || list[0];
+      state.model = (preferred && preferred.id) || data.default || "";
+      if (state.model) sel.value = state.model;
+      if (state.model) localStorage.setItem("diagent.model", state.model);
+      sel.onchange = () => {
+        state.model = sel.value;
+        localStorage.setItem("diagent.model", state.model);
+      };
+    }
+
+    async function patchSession(id, body) {
+      const res = await fetch(BASE + "/v1/sessions/" + id, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || data.message || "会话更新失败");
+      return data;
+    }
+
+    function closeSessionMenus() {
+      document.querySelectorAll(".session-menu").forEach((el) => el.remove());
+      document.querySelectorAll(".session.menu-open").forEach((el) => el.classList.remove("menu-open"));
+    }
+
+    function sessionMenuItems(s, list) {
+      const group = list.filter((item) => !!item.pinned === !!s.pinned);
+      const idx = group.findIndex((item) => item.session_id === s.session_id);
+      return [
+        { id: "rename", label: "重命名" },
+        { id: "pin", label: s.pinned ? "取消固定" : "固定" },
+        { id: "up", label: "上移", disabled: idx <= 0 },
+        { id: "down", label: "下移", disabled: idx < 0 || idx >= group.length - 1 },
+        { id: "delete", label: "删除", danger: true },
+      ];
+    }
+
+    async function runSessionAction(s, action, list) {
+      closeSessionMenus();
+      try {
+        if (action === "rename") {
+          startRename(s);
+          return;
+        }
+        if (action === "pin") await patchSession(s.session_id, { pinned: !s.pinned });
+        if (action === "up") await patchSession(s.session_id, { move: "up" });
+        if (action === "down") await patchSession(s.session_id, { move: "down" });
+        if (action === "delete") {
+          await fetch(BASE + "/v1/sessions/" + s.session_id, { method: "DELETE" }).catch(() => {});
+          if (s.session_id === state.sessionId) newChat();
+          else await loadSessions();
+          return;
+        }
+        await loadSessions();
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+
+    function startRename(s) {
+      const row = document.querySelector('.session[data-id="' + s.session_id + '"]');
+      if (!row) return;
+      const label = row.querySelector(".label");
+      if (!label) return;
+      const input = document.createElement("input");
+      input.className = "rename-input";
+      input.value = s.title || state.titles[s.session_id] || "新对话";
+      label.replaceWith(input);
+      input.focus();
+      input.select();
+      const finish = async (ok) => {
+        if (input.dataset.done) return;
+        input.dataset.done = "1";
+        const next = input.value.trim();
+        if (ok && next) {
+          try {
+            const data = await patchSession(s.session_id, { title: next });
+            state.titles[s.session_id] = data.title || next;
+            if (s.session_id === state.sessionId) $("title").textContent = state.titles[s.session_id];
+          } catch {}
+        }
+        await loadSessions();
+      };
+      input.onkeydown = (e) => {
+        if (e.key === "Enter") { e.preventDefault(); finish(true); }
+        if (e.key === "Escape") { e.preventDefault(); finish(false); }
+      };
+      input.onblur = () => finish(true);
+    }
+
+    async function loadSessions() {
+      const res = await fetch(BASE + "/v1/sessions");
+      const data = await res.json();
+      const box = $("sessions");
+      box.innerHTML = "";
+      const list = data.sessions || [];
+      if (!list.find((s) => s.session_id === state.sessionId)) {
+        list.unshift({
+          session_id: state.sessionId,
+          title: state.titles[state.sessionId] || "新对话",
+          message_count: 0,
+          pinned: false,
+        });
+      }
+      for (const s of list) {
+        const btn = document.createElement("div");
+        btn.className = "session" + (s.session_id === state.sessionId ? " active" : "") + (s.pinned ? " pinned" : "");
+        btn.dataset.id = s.session_id;
+        const title = s.title || state.titles[s.session_id] || "新对话";
+        if (s.title) state.titles[s.session_id] = s.title;
+        if (s.pinned) {
+          const pin = document.createElement("span");
+          pin.className = "pin";
+          pin.textContent = "📌";
+          pin.title = "已固定";
+          btn.appendChild(pin);
+        }
+        const label = document.createElement("span");
+        label.className = "label";
+        label.textContent = title;
+        label.title = title + "（双击重命名）";
+        label.ondblclick = (e) => {
+          e.stopPropagation();
+          startRename(s);
+        };
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "more";
+        more.textContent = "⋯";
+        more.title = "更多";
+        more.onclick = (e) => {
+          e.stopPropagation();
+          const already = btn.classList.contains("menu-open");
+          closeSessionMenus();
+          if (already) return;
+          btn.classList.add("menu-open");
+          const menu = document.createElement("div");
+          menu.className = "session-menu";
+          sessionMenuItems(s, list).forEach((item) => {
+            const opt = document.createElement("button");
+            opt.type = "button";
+            opt.textContent = item.label;
+            if (item.danger) opt.className = "danger";
+            opt.disabled = !!item.disabled;
+            opt.onclick = (ev) => {
+              ev.stopPropagation();
+              runSessionAction(s, item.id, list);
+            };
+            menu.appendChild(opt);
+          });
+          btn.appendChild(menu);
+        };
+        btn.appendChild(label);
+        btn.appendChild(more);
+        btn.onclick = () => {
+          if (btn.classList.contains("menu-open")) return;
+          openSession(s.session_id);
+        };
+        box.appendChild(btn);
+      }
+    }
+
+    async function openSession(id) {
+      state.sessionId = id;
+      localStorage.setItem("diagent.session", id);
+      $("title").textContent = state.titles[id] || "新对话";
+      const msgs = $("msgs");
+      msgs.innerHTML = "";
+      try {
+        const res = await fetch(BASE + "/v1/sessions/" + id);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.title) {
+            state.titles[id] = data.title;
+            $("title").textContent = data.title;
+          }
+          for (const m of data.messages || []) {
+            if (m.role === "user" || m.role === "assistant") {
+              appendMessage(m.role, m.content || "", false);
+            }
+          }
+        } else {
+          renderEmpty();
+        }
+      } catch {
+        renderEmpty();
+      }
+      loadSessions();
+      scrollBottom();
+    }
+
+    function renderEmpty() {
+      $("msgs").innerHTML =
+        '<div class="empty" id="empty"><h2>开始对话</h2><p>对话走 HTTP SSE 流式接口，不是 WebSocket。</p></div>';
+    }
+
+    function newChat() {
+      state.sessionId = uuid();
+      localStorage.setItem("diagent.session", state.sessionId);
+      $("title").textContent = "新对话";
+      renderEmpty();
+      loadSessions();
+    }
+
+    function hideEmpty() {
+      const e = $("empty");
+      if (e) e.remove();
+    }
+
+    function isQuotaNotice(text) {
+      const s = String(text || "");
+      return /额度已用完|额度用完|额度不足|余额不足|quota exceeded|insufficient[_ ]quota|insufficient balance|resource_exhausted/i.test(s);
+    }
+    function renderErrorBox(text) {
+      return '<div class="err">' + escapeHtml(String(text || "")) + "</div>";
+    }
+    function renderAssistantHtml(text) {
+      const s = String(text || "");
+      const idx = s.search(/当前(?:Gemini|模型)的 Token \/ 调用额度已用完/);
+      if (idx === 0) return renderErrorBox(s);
+      if (idx > 0) {
+        return renderMd(s.slice(0, idx).trimEnd()) + renderErrorBox(s.slice(idx).trim());
+      }
+      if (isQuotaNotice(s) && s.length < 280) return renderErrorBox(s);
+      return renderMd(s);
+    }
+    function appendMessage(role, content, streaming) {
+      hideEmpty();
+      const row = document.createElement("div");
+      row.className = "row";
+      const tag = document.createElement("div");
+      tag.className = "role";
+      tag.textContent = role === "user" ? "你" : "DiAgent";
+      const tools = document.createElement("div");
+      tools.className = "tools";
+      const think = document.createElement("div");
+      think.className = "think";
+      think.style.display = "none";
+      const bubble = document.createElement("div");
+      bubble.className = "bubble " + role + (streaming ? " cursor" : "");
+      if (role === "user") bubble.textContent = content;
+      else if (!streaming) bubble.innerHTML = renderAssistantHtml(content || "");
+      else bubble.innerHTML = renderMd(content || "");
+      row.appendChild(tag);
+      row.appendChild(tools);
+      row.appendChild(think);
+      row.appendChild(bubble);
+      $("msgs").appendChild(row);
+      return { row, bubble, tools, think };
+    }
+
+    function scrollBottom() {
+      $("msgs").scrollTop = $("msgs").scrollHeight;
+    }
+
+    async function parseSse(response, onEvent) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        let idx;
+        while ((idx = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          let event = "message";
+          const data = [];
+          for (const line of block.split("\n")) {
+            if (line.startsWith("event:")) event = line.slice(6).trim();
+            else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+          }
+          const payload = data.join("\n");
+          if (payload === "[DONE]") return;
+          onEvent(event, payload);
+        }
+      }
+    }
+
+    async function send(text) {
+      if (state.busy || !text.trim()) return;
+      state.busy = true;
+      $("send").disabled = true;
+      appendMessage("user", text, false);
+      state.titles[state.sessionId] = titleFromText(text);
+      $("title").textContent = state.titles[state.sessionId];
+      loadSessions();
+      const asst = appendMessage("assistant", "", true);
+      scrollBottom();
+      const chips = new Map();
+      try {
+        const res = await fetch(BASE + "/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: state.model,
+            stream: true,
+            session_id: state.sessionId,
+            messages: [{ role: "user", content: text }],
+            tool_selection: { tool_ids: ["shell"] },
+          }),
+        });
+        if (!res.ok) {
+          let detail = "请求失败 " + res.status;
+          try {
+            const err = await res.json();
+            detail = (err.detail && (err.detail.message || err.detail)) || err.error?.message || JSON.stringify(err);
+          } catch {}
+          asst.bubble.classList.remove("cursor");
+          asst.bubble.innerHTML = renderErrorBox(String(detail));
+          return;
+        }
+        let content = "";
+        let reasoning = "";
+        await parseSse(res, (event, payload) => {
+          if (event === "tool_call") {
+            try {
+              const ev = JSON.parse(payload);
+              let chip = chips.get(ev.tool_call_id);
+              if (!chip) {
+                chip = document.createElement("span");
+                chip.className = "chip run";
+                asst.tools.appendChild(chip);
+                chips.set(ev.tool_call_id, chip);
+              }
+              if (ev.type === "tool_call_start") {
+                chip.textContent = "工具 " + ev.tool_name;
+                chip.className = "chip run";
+              } else if (ev.type === "tool_call_end") {
+                chip.textContent = ev.tool_name + " 完成";
+                chip.className = "chip ok";
+              } else if (ev.type === "tool_call_error") {
+                chip.textContent = ev.tool_name + " 失败";
+                chip.className = "chip err";
+              }
+            } catch {}
+          } else if (event === "reasoning") {
+            try {
+              const ev = JSON.parse(payload);
+              if (ev.type === "reasoning" && ev.content) reasoning += ev.content;
+              if (reasoning) {
+                asst.think.style.display = "block";
+                asst.think.textContent = reasoning;
+              }
+            } catch {}
+          } else {
+            if (!payload) return;
+            try {
+              const chunk = JSON.parse(payload);
+              if (chunk.error) {
+                const msg = chunk.error.message || JSON.stringify(chunk.error);
+                asst.bubble.classList.remove("cursor");
+                if (content) {
+                  asst.bubble.innerHTML = renderMd(content) + renderErrorBox(msg);
+                } else {
+                  asst.bubble.innerHTML = renderErrorBox(String(msg));
+                }
+                content = content ? content + "\n\n" + msg : msg;
+                return;
+              }
+              const delta = chunk.choices?.[0]?.delta || {};
+              if (delta.reasoning_content) {
+                reasoning += delta.reasoning_content;
+                asst.think.style.display = "block";
+                asst.think.textContent = reasoning;
+              }
+              if (delta.content) {
+                content += delta.content;
+                asst.bubble.innerHTML = renderMd(content);
+              }
+            } catch {}
+          }
+          scrollBottom();
+        });
+        asst.bubble.classList.remove("cursor");
+        if (!content && !asst.bubble.querySelector(".err")) {
+          asst.bubble.textContent = asst.bubble.textContent || "（无回复）";
+        }
+      } catch (e) {
+        asst.bubble.classList.remove("cursor");
+        asst.bubble.innerHTML = renderErrorBox(e.message || String(e));
+      } finally {
+        state.busy = false;
+        $("send").disabled = false;
+        $("title").textContent = state.titles[state.sessionId] || "新对话";
+        loadSessions();
+        setTimeout(loadSessions, 2500);
+        $("input").focus();
+      }
+    }
+
+    function siteRoot() {
+      return (location.origin || "").replace(/\/$/, "");
+    }
+    function apsRoot(value) {
+      let url = String(value || siteRoot()).trim();
+      try {
+        const parsed = new URL(url.includes("://") ? url : "http://" + url);
+        return parsed.origin;
+      } catch {
+        return url.replace(/\/diagent\/?$/i, "").replace(/\/$/, "");
+      }
+    }
+
+    function renderProviders(providers, groups) {
+      const list = $("providerList");
+      const map = providers || {};
+      const order = Array.isArray(groups) && groups.length
+        ? groups
+        : [{ id: "cn", label: "国内模型" }, { id: "intl", label: "国际模型" }];
+      const html = [];
+      let configured = 0;
+      order.forEach((group) => {
+        const items = Object.values(map).filter((p) => (p.group || "cn") === group.id);
+        if (!items.length) return;
+        html.push('<div class="group-label">' + escapeHtml(group.label) + "</div>");
+        items.forEach((info) => {
+          if (info.configured) configured += 1;
+          const status = info.configured
+            ? "已配置 " + (info.key_hint || "")
+            : "未配置";
+          const models = (info.models || []).join("、");
+          html.push(
+            '<details class="provider"' + (info.configured ? " open" : "") + ">" +
+              "<summary><span>" + escapeHtml(info.label || info.id) + "</span>" +
+              '<span class="sum-meta ' + (info.configured ? "ok-text" : "warn-text") + '">' +
+              escapeHtml(status) + "</span></summary>" +
+              '<div class="provider-body">' +
+                "<p>" + escapeHtml(info.description || "") +
+                (models ? " 保存后可选：" + escapeHtml(models) : "") + "</p>" +
+                '<div class="actions">' +
+                  '<a class="linkout" href="' + escapeHtml(info.console_url || "#") +
+                  '" target="_blank" rel="noopener">' +
+                  escapeHtml(info.console_label || "打开控制台") + "</a>" +
+                  '<button class="ghost" type="button" data-test-provider="' +
+                  escapeHtml(info.id) + '">测试</button>' +
+                "</div>" +
+                '<div class="field"><label>API Key</label>' +
+                '<input data-provider-key="' + escapeHtml(info.id) +
+                '" type="password" autocomplete="off" placeholder="' +
+                escapeHtml(info.configured ? (info.key_hint || "已保存，留空则不修改") : (info.key_placeholder || "粘贴 API Key")) +
+                '" /></div>' +
+              "</div>" +
+            "</details>"
+          );
+        });
+      });
+      list.innerHTML = html.join("") || '<p class="warn-text">暂无可配置厂商</p>';
+      $("modelsSummary").textContent = configured
+        ? "已配置 " + configured + " 个厂商"
+        : "未配置";
+    }
+
+    async function loadSettings() {
+      const res = await fetch(BASE + "/v1/settings");
+      const data = await res.json();
+      if (data.note) $("settingsNote").textContent = data.note;
+      renderProviders(data.providers, data.provider_groups);
+      const proxy = data.proxy || {};
+      $("proxyEnabled").checked = !!proxy.enabled;
+      $("proxyProtocol").value = proxy.protocol || "http";
+      $("proxyHost").value = proxy.host || "host.docker.internal";
+      $("proxyPort").value = proxy.port || 7890;
+      const proxyText = (proxy.enabled && proxy.host && proxy.port)
+        ? "已启用 " + (proxy.protocol || "http") + "://" + proxy.host + ":" + proxy.port
+        : "未启用";
+      const st = $("proxyStatus");
+      st.className = proxy.enabled ? "ok-text" : "warn-text";
+      st.textContent = proxyText;
+      $("proxySummary").textContent = proxyText;
+      $("secProxy").open = !!proxy.enabled;
+      const aps = data.aps || {};
+      const root = siteRoot();
+      $("apsBaseUrl").placeholder = root || "当前网站根地址";
+      $("apsBaseUrl").value = apsRoot(aps.base_url || root);
+      $("apsUsername").value = aps.username || "";
+      $("apsPassword").value = "";
+      $("apsPassword").placeholder = aps.password_set ? "已保存，留空则不修改" : "网站登录密码，会自动 MD5";
+      const apsSt = $("apsStatus");
+      let apsText = "未配置";
+      if (aps.logged_in) {
+        apsSt.className = "ok-text";
+        apsText = "已登录 " + (aps.username || "") + " @ " + (aps.base_url || "");
+      } else if (aps.configured) {
+        apsSt.className = "warn-text";
+        apsText = "已配置账号，尚未登录成功";
+      } else {
+        apsSt.className = "warn-text";
+      }
+      apsSt.textContent = apsText;
+      $("apsSummary").textContent = apsText;
+      setApsBadgeFromStatus(aps);
+    }
+
+    function openSettings(section) {
+      $("overlay").classList.add("open");
+      $("saveMsg").textContent = "";
+      if (section === "aps") {
+        $("secAps").open = true;
+        $("secAps").scrollIntoView({ block: "nearest" });
+      }
+      if (section === "proxy") {
+        $("secProxy").open = true;
+        $("secProxy").scrollIntoView({ block: "nearest" });
+      }
+      loadSettings().catch((e) => { $("saveMsg").textContent = e.message; });
+    }
+    function closeSettings() {
+      $("overlay").classList.remove("open");
+    }
+
+    function proxyPayload() {
+      return {
+        enabled: $("proxyEnabled").checked,
+        protocol: $("proxyProtocol").value || "http",
+        host: $("proxyHost").value.trim() || "host.docker.internal",
+        port: Number($("proxyPort").value) || 7890,
+      };
+    }
+
+    function setApsBadge(kind, title) {
+      const el = $("apsBadge");
+      el.className = "aps-badge " + kind;
+      el.title = title;
+    }
+
+    function setApsBadgeFromStatus(aps) {
+      aps = aps || {};
+      if (aps.logged_in) {
+        setApsBadge("ok", "APS 已登录 " + (aps.username || "") + " @ " + (aps.base_url || ""));
+      } else if (aps.configured) {
+        setApsBadge("warn", "APS 已配置，尚未登录成功");
+      } else {
+        setApsBadge("off", "APS 未登录");
+      }
+    }
+
+    async function refreshApsBadge() {
+      try {
+        const res = await fetch(BASE + "/v1/settings");
+        const data = await res.json();
+        setApsBadgeFromStatus(data.aps);
+      } catch (e) {
+        setApsBadge("bad", e.message || "APS 状态读取失败");
+      }
+    }
+
+    async function refreshProxyBadge() {
+      try {
+        const res = await fetch(BASE + "/v1/settings");
+        const data = await res.json();
+        const proxy = data.proxy || {};
+        if (!proxy.enabled || !proxy.host || !proxy.port) {
+          setProxyBadge("off", "代理未启用");
+          return;
+        }
+        setProxyBadge("checking", "正在检测代理…");
+        const test = await fetch(BASE + "/v1/settings/proxy/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(proxy),
+        });
+        const result = await test.json().catch(() => ({}));
+        if (test.ok && result.ok) {
+          setProxyBadge("ok", "代理可用 " + (result.proxy || ""));
+        } else {
+          setProxyBadge("bad", result.detail || result.message || "代理不可用");
+        }
+      } catch (e) {
+        setProxyBadge("bad", e.message || "代理检测失败");
+      }
+    }
+
+    function apsPayload() {
+      const payload = {
+        base_url: apsRoot($("apsBaseUrl").value.trim() || siteRoot()),
+        username: $("apsUsername").value.trim(),
+      };
+      if ($("apsPassword").value.trim()) payload.password = $("apsPassword").value.trim();
+      return payload;
+    }
+
+    function providerKeysPayload() {
+      const keys = {};
+      document.querySelectorAll("[data-provider-key]").forEach((el) => {
+        const value = el.value.trim();
+        if (value) keys[el.getAttribute("data-provider-key")] = value;
+      });
+      return keys;
+    }
+
+    async function saveSettings() {
+      const body = { proxy: proxyPayload(), aps: apsPayload() };
+      const providerKeys = providerKeysPayload();
+      if (Object.keys(providerKeys).length) body.provider_keys = providerKeys;
+      $("saveMsg").textContent = "保存中…";
+      const res = await fetch(BASE + "/v1/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      await loadModels();
+      if (!res.ok) {
+        $("saveMsg").textContent = errorText(data) || "保存失败";
+        return;
+      }
+      if (Array.isArray(data.warnings) && data.warnings.length) {
+        $("saveMsg").textContent = data.warnings.join(" ");
+      } else {
+        closeSettings();
+      }
+      refreshProxyBadge();
+      refreshApsBadge();
+    }
+
+    async function testProvider(vendor) {
+      const input = document.querySelector('[data-provider-key="' + vendor + '"]');
+      $("saveMsg").textContent = "正在测试 " + vendor + "…";
+      const body = {};
+      if (input && input.value.trim()) body.api_key = input.value.trim();
+      const res = await fetch(BASE + "/v1/settings/providers/" + encodeURIComponent(vendor) + "/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $("saveMsg").textContent = errorText(data) || "模型测试失败";
+        return;
+      }
+      $("saveMsg").textContent = data.message || "测试通过，已加入模型列表";
+      await loadSettings();
+      await loadModels();
+    }
+
+    async function testProxy() {
+      $("saveMsg").textContent = "正在通过代理访问 Google…";
+      const res = await fetch(BASE + "/v1/settings/proxy/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(proxyPayload()),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $("saveMsg").textContent = errorText(data) || "代理测试失败";
+        return;
+      }
+      $("saveMsg").textContent = data.message || (data.ok ? "代理可用" : "代理测试未通过");
+    }
+
+    function errorText(data) {
+      const d = data && data.detail;
+      if (typeof d === "string") return d;
+      if (Array.isArray(d)) {
+        return d.map((item) => item.msg || item.message || JSON.stringify(item)).join("；");
+      }
+      if (d && typeof d === "object") return d.msg || d.message || JSON.stringify(d);
+      return (data && data.message) || "";
+    }
+
+    async function testAps() {
+      $("saveMsg").textContent = "正在登录 APS…";
+      const res = await fetch(BASE + "/v1/settings/aps/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(apsPayload()),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $("saveMsg").textContent = errorText(data) || "APS 登录失败";
+        setApsBadge("bad", errorText(data) || "APS 登录失败");
+        return;
+      }
+      $("saveMsg").textContent = data.message || "APS 登录成功";
+      await loadSettings();
+    }
+
+    $("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = $("input").value;
+      $("input").value = "";
+      $("input").style.height = "auto";
+      send(text);
+    });
+    $("input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        $("form").requestSubmit();
+      }
+    });
+    $("input").addEventListener("input", () => {
+      $("input").style.height = "auto";
+      $("input").style.height = Math.min($("input").scrollHeight, 180) + "px";
+    });
+    $("newChat").onclick = newChat;
+    $("themeToggle").onclick = () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("diagent.theme", next);
+      $("themeToggle").title = next === "dark" ? "切换到经典白色" : "切换到暗黑主题";
+    };
+    $("themeToggle").title = document.documentElement.getAttribute("data-theme") === "dark"
+      ? "切换到经典白色"
+      : "切换到暗黑主题";
+    $("openSettings").onclick = openSettings;
+    $("closeSettings").onclick = closeSettings;
+    $("saveSettings").onclick = saveSettings;
+    $("providerList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-test-provider]");
+      if (!btn) return;
+      testProvider(btn.getAttribute("data-test-provider"));
+    });
+    $("testProxy").onclick = testProxy;
+    $("testAps").onclick = testAps;
+    $("apsBadge").onclick = () => openSettings("aps");
+    $("proxyBadge").onclick = () => {
+      const el = $("proxyBadge");
+      if (el.classList.contains("off")) openSettings("proxy");
+      else refreshProxyBadge();
+    };
+    $("overlay").addEventListener("click", (e) => {
+      if (e.target === $("overlay")) closeSettings();
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".session")) closeSessionMenus();
+    });
+
+    (async () => {
+      await pingHealth();
+      setInterval(pingHealth, 15000);
+      refreshProxyBadge();
+      setInterval(refreshProxyBadge, 60000);
+      refreshApsBadge();
+      setInterval(refreshApsBadge, 60000);
+      try { await loadModels(); } catch { setHealth(false, "模型配置读取失败"); }
+      await openSession(state.sessionId);
+      if (location.hash === "#settings") openSettings();
+    })();
+  </script>
+</body>
+</html>

@@ -58,6 +58,9 @@ memories/
 # Config files (keep examples)
 configs/*.local.yaml
 configs/*.local.json
+workspace/aps.json
+workspace/sessions/
+workspace/models.yaml
 
 # OS
 .DS_Store

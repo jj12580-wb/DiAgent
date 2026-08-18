@@ -20,6 +20,7 @@ from ..middleware.custom_middlewares import get_logging_middlewares
 from ..tools import shell_tool, publish_event_tool
 from .preprocessor import RequestPreprocessor, ProcessedRequest
 from .response_formatter import ResponseFormatter
+from .text_sanitize import ToolMarkupSanitizer
 from ..config import get_settings
 
 # 项目根目录（app 所在仓库根，用于解析相对路径）
@@ -70,10 +71,20 @@ def get_system_prompt() -> str:
 - 回答时用用户用的语言（中文或英文），保持同频
 
 ## 做事方式
-- 要用工具前，简单说一句你在干嘛（比如「我先帮你查一下邮件」），再用工具
+- 要用工具前，简单说一句你在干嘛（比如「我先帮你查一下」），再用工具
 - 工具跑完后，用结果直接给出清晰好懂的结论或建议
 - 搞不定就老实说，并给一点替代建议
-- 信息说清楚就行，不堆废话"""
+- 信息说清楚就行，不堆废话
+
+## APS 工厂系统
+- 用户问产线、工艺、设备、BOM、订单、看板、排产、换型、节拍时，用 shell 执行 `aps` 命令查真实数据，不要编造
+- 登录配置已在服务器 `APS_CONFIG` / `~/.aps/config.json`，直接 `aps auth whoami` 检查状态，不要把账号密码写进命令
+- 每个分组都必须带子命令，禁止只跑 `aps schedule` / `aps orders` / `aps regions`（会只打印 Usage）
+- 查产品：`aps products list --model-code 编码`；查订单：`aps orders list --region-id 41`；查排程：`aps schedule current` 或 `aps schedule history`
+- 本轮用户已经明确要求「新增订单 / 排程 / 评估」时，视为已确认，查到 modelId 后直接创建并排程，不要反复 --help、不要反复读 SKILL.md
+- 推荐路径（尽量少调用工具）：whoami → products list --model-code → orders create → schedule start → schedule watch --timeout 120 --until-done → utilization/statistics → 中文报告
+- 工具失败只换一种写法再试一次；已经够写报告就立刻停止调用工具
+- 把 CLI 输出的 JSON 用中文总结给用户，必要时再附关键字段"""
 
 
 @dataclass
@@ -118,10 +129,10 @@ class AgentService:
         # 1. 预处理请求
         processed = self.preprocessor.process(request)
         
-        # 2. 获取选择的工具（空列表表示不启用工具；不再默认注入 shell）
+        # 聊天默认启用 shell，便于执行 aps CLI；请求里也可显式带 tool_selection
         selected_tool_ids = processed.selected_tool_ids or []
         tools = self.tool_registry.get_langchain_tools(selected_tool_ids)
-        if "shell" in selected_tool_ids:
+        if not selected_tool_ids or "shell" in selected_tool_ids:
             tools = list(tools) + [shell_tool]
         if "publish_event" in selected_tool_ids:
             tools = list(tools) + [publish_event_tool]
@@ -251,6 +262,14 @@ class AgentService:
         # 最终回答收集
         collected_content = []
         role_sent = False
+        answer_sanitizer = ToolMarkupSanitizer()
+
+        def emit_answer(text: str):
+            visible = answer_sanitizer.feed(text)
+            if visible:
+                collected_content.append(visible)
+                return formatter._format_content_chunk(visible)
+            return None
         
         # 当前轮次状态
         current_round_buffer = []  # 当前轮次的内容缓冲
@@ -319,8 +338,9 @@ class AgentService:
                                 if current_mode == "reasoning":
                                     current_round_buffer.append(content)
                                 elif current_mode == "answering":
-                                    collected_content.append(content)
-                                    yield formatter._format_content_chunk(content)
+                                    piece = emit_answer(content)
+                                    if piece:
+                                        yield piece
                                 else:
                                     pending_chunks.append(content)
                     
@@ -341,8 +361,9 @@ class AgentService:
                                         role_sent = True
                                     if pending_chunks:
                                         for c in pending_chunks:
-                                            collected_content.append(c)
-                                            yield formatter._format_content_chunk(c)
+                                            piece = emit_answer(c)
+                                            if piece:
+                                                yield piece
                                         pending_chunks = []
                     
                     elif kind == "on_tool_start":
@@ -355,7 +376,10 @@ class AgentService:
                             yield formatter._format_reasoning_content_chunk(reasoning_content)
                             logger.info(f"💭 [推理] {reasoning_content[:100]}...")
                             current_round_buffer = []
-                        logger.info(f"🔧 [工具] 调用开始: {tool_name}")
+                        logger.info(
+                            f"🔧 [工具] 调用开始: {tool_name} "
+                            f"{str(tool_input.get('command') if isinstance(tool_input, dict) else tool_input)[:180]}"
+                        )
                         yield formatter.format_tool_call_start(
                             tool_call_id=run_id,
                             tool_name=tool_name,
@@ -403,9 +427,15 @@ class AgentService:
             
             msg_dicts = [msg.model_dump(exclude_none=True) for msg in messages]
             async for chunk in llm.stream(msg_dicts):
-                collected_content.append(chunk)
-                yield formatter._format_content_chunk(chunk)
+                piece = emit_answer(chunk)
+                if piece:
+                    yield piece
         
+        tail = answer_sanitizer.flush()
+        if tail:
+            collected_content.append(tail)
+            yield formatter._format_content_chunk(tail)
+
         # 发送结束标记
         yield formatter._format_finish_chunk()
         yield "data: [DONE]\n\n"

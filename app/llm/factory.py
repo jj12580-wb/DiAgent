@@ -7,7 +7,7 @@ from .base import BaseLLMAdapter
 from .ollama_adapter import OllamaAdapter
 from .vllm_adapter import VLLMAdapter
 from .openai_adapter import OpenAIAdapter
-from ..config import get_settings, get_model_config
+from ..config import get_settings, get_model_config, get_proxy_url
 
 
 class LLMFactory:
@@ -86,6 +86,18 @@ class LLMFactory:
             api_key = model_config.get("api_key") or settings.llm_openai_api_key
             if api_key:
                 kwargs["api_key"] = api_key
+
+        vendor = str(model_config.get("vendor") or "").lower()
+        kwargs["vendor"] = vendor
+        base_url = str(kwargs.get("base_url") or model_config.get("base_url") or "")
+        needs_proxy = vendor in ("google", "openai") or any(
+            marker in base_url
+            for marker in ("googleapis.com", "openai.com", "google.com")
+        )
+        if needs_proxy:
+            proxy_url = get_proxy_url()
+            if proxy_url:
+                kwargs["proxy"] = proxy_url
         
         # 创建适配器
         adapter_class = cls.PROVIDERS[provider]

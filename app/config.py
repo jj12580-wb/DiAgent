@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     debug: bool = False
     host: str = "0.0.0.0"
     port: int = 8000
+    app_prefix: str = Field(default="/diagent", alias="APP_PREFIX")
     
     # 会话配置
     session_ttl: int = Field(default=3600 * 24, alias="SESSION_TTL")
@@ -44,7 +45,7 @@ class Settings(BaseSettings):
     mcp_config_path: str = Field(default="configs/mcp_servers.json", alias="MCP_CONFIG_PATH")
     
     # Agent 配置（LangGraph 递归上限）
-    agent_recursion_limit: int = Field(default=100, alias="AGENT_RECURSION_LIMIT")
+    agent_recursion_limit: int = Field(default=400, alias="AGENT_RECURSION_LIMIT")
     
     # Agent 系统提示词（可通过环境变量注入，覆盖默认提示词）
     agent_system_prompt: Optional[str] = Field(default=None, alias="AGENT_SYSTEM_PROMPT")
@@ -73,6 +74,53 @@ def get_settings() -> Settings:
 
 # 模型配置缓存
 _models_config: Optional[Dict[str, Any]] = None
+
+_PLACEHOLDER_KEYS = {"", "sk-", "sk-xxx", "CHANGE_ME"}
+
+
+def is_api_key_configured(key: Optional[str]) -> bool:
+    if not key:
+        return False
+    value = str(key).strip()
+    if value in _PLACEHOLDER_KEYS:
+        return False
+    return len(value) >= 8
+
+
+def mask_api_key(key: Optional[str]) -> Optional[str]:
+    if not is_api_key_configured(key):
+        return None
+    value = str(key).strip()
+    if len(value) <= 8:
+        return "••••"
+    return f"{value[:3]}••••{value[-4:]}"
+
+
+def models_config_path() -> Path:
+    return Path(get_settings().llm_models_config_path)
+
+
+def load_models_file() -> Dict[str, Any]:
+    path = models_config_path()
+    if not path.exists():
+        return {
+            "default_model": get_settings().llm_default_model,
+            "providers": {},
+            "models": {},
+        }
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def save_models_file(data: Dict[str, Any]) -> None:
+    path = models_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+    path.write_text(
+        "# DiAgent 模型配置（UI 设置页可更新）\n" + body,
+        encoding="utf-8",
+    )
+    reload_models_config()
 
 
 def get_models_config() -> Dict[str, Any]:
@@ -117,3 +165,48 @@ def reload_models_config():
     global _models_config
     _models_config = None
     get_models_config()
+
+
+def get_proxy_config() -> Dict[str, Any]:
+    data = load_models_file()
+    proxy = data.get("proxy") or {}
+    protocol = str(proxy.get("protocol") or "http").lower()
+    if protocol not in ("http", "https", "socks5"):
+        protocol = "http"
+    try:
+        port = int(proxy.get("port") or 0)
+    except (TypeError, ValueError):
+        port = 0
+    return {
+        "enabled": bool(proxy.get("enabled")),
+        "protocol": protocol,
+        "host": str(proxy.get("host") or "host.docker.internal").strip(),
+        "port": port,
+    }
+
+
+def build_proxy_url(
+    protocol: str,
+    host: str,
+    port: int,
+    enabled: bool = True,
+) -> Optional[str]:
+    if not enabled:
+        return None
+    host = (host or "").strip()
+    if not host or port < 1 or port > 65535:
+        return None
+    proto = (protocol or "http").lower()
+    if proto not in ("http", "https", "socks5"):
+        proto = "http"
+    return f"{proto}://{host}:{port}"
+
+
+def get_proxy_url() -> Optional[str]:
+    cfg = get_proxy_config()
+    return build_proxy_url(
+        protocol=cfg["protocol"],
+        host=cfg["host"],
+        port=cfg["port"],
+        enabled=cfg["enabled"],
+    )
